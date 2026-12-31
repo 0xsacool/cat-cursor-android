@@ -9,9 +9,12 @@ android {
   defaultConfig {
     applicationId = "com.catcursor.atto3"
     minSdk = 26
-    targetSdk = 34
-    versionCode = 1
-    versionName = "1.0.0"
+    targetSdk = 33
+    versionCode = 2
+    versionName = "1.0.1"
+    ndk {
+      abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+    }
   }
 
   signingConfigs {
@@ -23,14 +26,15 @@ android {
       keyPassword = System.getenv("ANDROID_KEY_PASS") ?: "catcursor-atto3"
       enableV1Signing = true
       enableV2Signing = true
-      enableV3Signing = true
+      enableV3Signing = false
     }
   }
 
   buildTypes {
     release {
       signingConfig = signingConfigs.getByName("release")
-      isMinifyEnabled = false
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
   }
@@ -46,8 +50,17 @@ android {
   }
 
   packaging {
+    jniLibs {
+      useLegacyPackaging = true
+    }
     resources {
-      excludes += "/META-INF/{AL2.0,LGPL2.1}"
+      excludes += listOf(
+        "/META-INF/{AL2.0,LGPL2.1}",
+        "/META-INF/*.version",
+        "/META-INF/androidx/**/LICENSE.txt",
+        "/META-INF/com/android/build/gradle/app-metadata.properties",
+        "/META-INF/version-control-info.textproto"
+      )
     }
   }
 }
