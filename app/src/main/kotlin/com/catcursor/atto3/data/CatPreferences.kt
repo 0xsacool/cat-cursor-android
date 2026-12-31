@@ -1,0 +1,139 @@
+package com.catcursor.atto3.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import com.catcursor.atto3.model.Atto3Presets
+import com.catcursor.atto3.model.CatBreed
+import com.catcursor.atto3.model.CatHomeStyle
+import com.catcursor.atto3.model.CatSettings
+import com.catcursor.atto3.model.EdgeMode
+import com.catcursor.atto3.model.Ledge
+import com.catcursor.atto3.model.LedgeScope
+import org.json.JSONArray
+import org.json.JSONObject
+
+class CatPreferences(context: Context) {
+
+    private val prefs: SharedPreferences =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun load(): CatSettings {
+        val landDef = Atto3Presets.defaultLandscapeLedges()
+        val portDef = Atto3Presets.defaultPortraitLedges()
+        return CatSettings(
+            overlayRunning = prefs.getBoolean(KEY_OVERLAY_RUNNING, false),
+            breed = CatBreed.fromId(prefs.getString(KEY_BREED, CatBreed.MINE_TABBY.id)),
+            customCoatArgb = prefs.getInt(KEY_CUSTOM_COAT, 0xFFF59E0B.toInt()),
+            customEyeArgb = prefs.getInt(KEY_CUSTOM_EYE, 0xFF34D399.toInt()),
+            catScale = prefs.getFloat(KEY_CAT_SCALE, 1.0f).coerceIn(0.65f, 1.6f),
+            edgeMode = EdgeMode.fromId(prefs.getString(KEY_EDGE_MODE, EdgeMode.AUTO.id)),
+            allowWallClimb = prefs.getBoolean(KEY_ALLOW_WALL, true),
+            homeEnabled = prefs.getBoolean(KEY_HOME_ENABLED, true),
+            homeStyle = CatHomeStyle.fromId(prefs.getString(KEY_HOME_STYLE, CatHomeStyle.CONDO.id)),
+            homeXNorm = prefs.getFloat(KEY_HOME_X, 0.349f).coerceIn(0.05f, 0.95f),
+            homeYNorm = prefs.getFloat(KEY_HOME_Y, 0.992f).coerceIn(0.15f, 0.995f),
+            parkedInHome = prefs.getBoolean(KEY_PARKED, false),
+            tapThrough = prefs.getBoolean(KEY_TAP_THROUGH, false),
+            soundEnabled = prefs.getBoolean(KEY_SOUND_ENABLED, false),
+            soundVolume = prefs.getFloat(KEY_SOUND_VOL, 0.45f).coerceIn(0f, 1f),
+            startOnBoot = prefs.getBoolean(KEY_START_BOOT, false),
+            landscapeLedges = Atto3Presets.mergeWithDefaults(
+                decodeLedges(prefs.getString(KEY_LAND_LEDGES, null)),
+                landDef
+            ),
+            portraitLedges = Atto3Presets.mergeWithDefaults(
+                decodeLedges(prefs.getString(KEY_PORT_LEDGES, null)),
+                portDef
+            )
+        )
+    }
+
+    fun save(settings: CatSettings) {
+        prefs.edit()
+            .putBoolean(KEY_OVERLAY_RUNNING, settings.overlayRunning)
+            .putString(KEY_BREED, settings.breed.id)
+            .putInt(KEY_CUSTOM_COAT, settings.customCoatArgb)
+            .putInt(KEY_CUSTOM_EYE, settings.customEyeArgb)
+            .putFloat(KEY_CAT_SCALE, settings.catScale)
+            .putString(KEY_EDGE_MODE, settings.edgeMode.id)
+            .putBoolean(KEY_ALLOW_WALL, settings.allowWallClimb)
+            .putBoolean(KEY_HOME_ENABLED, settings.homeEnabled)
+            .putString(KEY_HOME_STYLE, settings.homeStyle.id)
+            .putFloat(KEY_HOME_X, settings.homeXNorm)
+            .putFloat(KEY_HOME_Y, settings.homeYNorm)
+            .putBoolean(KEY_PARKED, settings.parkedInHome)
+            .putBoolean(KEY_TAP_THROUGH, settings.tapThrough)
+            .putBoolean(KEY_SOUND_ENABLED, settings.soundEnabled)
+            .putFloat(KEY_SOUND_VOL, settings.soundVolume)
+            .putBoolean(KEY_START_BOOT, settings.startOnBoot)
+            .putString(KEY_LAND_LEDGES, encodeLedges(settings.landscapeLedges))
+            .putString(KEY_PORT_LEDGES, encodeLedges(settings.portraitLedges))
+            .apply()
+    }
+
+    private fun encodeLedges(list: List<Ledge>): String {
+        val arr = JSONArray()
+        for (l in list) {
+            arr.put(
+                JSONObject().apply {
+                    put("id", l.id)
+                    put("nameTh", l.nameTh)
+                    put("x1", l.x1Norm.toDouble())
+                    put("x2", l.x2Norm.toDouble())
+                    put("y", l.yNorm.toDouble())
+                    put("scope", l.scope.name)
+                    put("enabled", l.enabled)
+                }
+            )
+        }
+        return arr.toString()
+    }
+
+    private fun decodeLedges(raw: String?): List<Ledge> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val scope = runCatching {
+                        LedgeScope.valueOf(o.optString("scope", LedgeScope.HOME_ONLY.name))
+                    }.getOrDefault(LedgeScope.HOME_ONLY)
+                    add(
+                        Ledge(
+                            id = o.getString("id"),
+                            nameTh = o.optString("nameTh", "ขอบการ์ด"),
+                            x1Norm = o.getDouble("x1").toFloat(),
+                            x2Norm = o.getDouble("x2").toFloat(),
+                            yNorm = o.getDouble("y").toFloat(),
+                            scope = scope,
+                            enabled = o.optBoolean("enabled", true)
+                        ).clamped()
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    companion object {
+        private const val PREFS_NAME = "cat_cursor_atto3_prefs"
+        private const val KEY_OVERLAY_RUNNING = "overlay_running"
+        private const val KEY_BREED = "breed"
+        private const val KEY_CUSTOM_COAT = "custom_coat"
+        private const val KEY_CUSTOM_EYE = "custom_eye"
+        private const val KEY_CAT_SCALE = "cat_scale"
+        private const val KEY_EDGE_MODE = "edge_mode"
+        private const val KEY_ALLOW_WALL = "allow_wall"
+        private const val KEY_HOME_ENABLED = "home_enabled"
+        private const val KEY_HOME_STYLE = "home_style"
+        private const val KEY_HOME_X = "home_x"
+        private const val KEY_HOME_Y = "home_y"
+        private const val KEY_PARKED = "parked_in_home"
+        private const val KEY_TAP_THROUGH = "tap_through"
+        private const val KEY_SOUND_ENABLED = "sound_enabled"
+        private const val KEY_SOUND_VOL = "sound_vol"
+        private const val KEY_START_BOOT = "start_on_boot"
+        private const val KEY_LAND_LEDGES = "landscape_ledges"
+        private const val KEY_PORT_LEDGES = "portrait_ledges"
+    }
+}
