@@ -85,7 +85,7 @@ data class Ledge(
         return copy(
             x1Norm = a,
             x2Norm = b,
-            yNorm = yNorm.coerceIn(0.04f, 0.995f)
+            yNorm = yNorm.coerceIn(0.07f, 0.985f)
         )
     }
 
@@ -96,20 +96,21 @@ data class Ledge(
 
 object Atto3Presets {
     fun defaultLandscapeLedges(): List<Ledge> = listOf(
-        Ledge("maps-top", "ขอบบน Google Maps", 0.352f, 0.972f, 0.055f, LedgeScope.HOME_ONLY),
-        Ledge("cards-top", "ขอบนาฬิกา/ลมยาง", 0.025f, 0.320f, 0.055f, LedgeScope.HOME_ONLY),
-        Ledge("car-hood", "ฝากระโปรง Atto 3", 0.180f, 0.320f, 0.275f, LedgeScope.HOME_ONLY),
-        Ledge("ytmusic-top", "ขอบบน YT Music", 0.023f, 0.328f, 0.455f, LedgeScope.HOME_ONLY),
-        Ledge("maps-bottom", "ขอบล่าง Maps", 0.350f, 0.975f, 0.840f, LedgeScope.HOME_ONLY),
-        Ledge("screen-top", "ขอบบนจอ (เต็มจอ)", 0.030f, 0.970f, 0.085f, LedgeScope.DRIVE_ONLY),
-        Ledge("floor", "ขอบล่าง (เหนือแถบแอร์)", 0.020f, 0.980f, 0.992f, LedgeScope.ALWAYS)
+        Ledge("maps-top", "ขอบบน Google Maps", 0.360f, 0.970f, 0.112f, LedgeScope.HOME_ONLY),
+        Ledge("cards-top", "ขอบบนนาฬิกา/ลมยาง", 0.030f, 0.335f, 0.112f, LedgeScope.HOME_ONLY),
+        Ledge("car-hood", "ฝากระโปรง Atto 3", 0.165f, 0.335f, 0.340f, LedgeScope.HOME_ONLY),
+        Ledge("ytmusic-top", "ขอบบน YT Music", 0.030f, 0.335f, 0.475f, LedgeScope.HOME_ONLY),
+        Ledge("maps-bottom", "เกาะขอบล่าง Maps / เหนือ Dock", 0.355f, 0.970f, 0.798f, LedgeScope.HOME_ONLY),
+        Ledge("screen-top", "ขอบบนจอ (เต็มจอ·ย่อตัว)", 0.040f, 0.960f, 0.112f, LedgeScope.DRIVE_ONLY),
+        Ledge("floor", "เกาะขอบเหนือแถบแอร์", 0.030f, 0.970f, 0.895f, LedgeScope.ALWAYS)
     )
 
     fun defaultPortraitLedges(): List<Ledge> = listOf(
-        Ledge("p-top-card", "ขอบบนการ์ดด้านบน", 0.040f, 0.960f, 0.060f, LedgeScope.HOME_ONLY),
+        Ledge("p-top-card", "ขอบบนการ์ด (ย่อตัว)", 0.040f, 0.960f, 0.110f, LedgeScope.HOME_ONLY),
         Ledge("p-mid-card", "ขอบกลางจอ (วิดเจ็ต)", 0.040f, 0.960f, 0.480f, LedgeScope.HOME_ONLY),
-        Ledge("p-screen-top", "ขอบบนจอ (เต็มจอ)", 0.040f, 0.960f, 0.085f, LedgeScope.DRIVE_ONLY),
-        Ledge("floor", "ขอบล่าง (เหนือแถบแอร์)", 0.030f, 0.970f, 0.992f, LedgeScope.ALWAYS)
+        Ledge("p-dock-top", "เกาะขอบเหนือ Dock", 0.040f, 0.960f, 0.805f, LedgeScope.HOME_ONLY),
+        Ledge("p-screen-top", "ขอบบนจอ (เต็มจอ·ย่อตัว)", 0.040f, 0.960f, 0.110f, LedgeScope.DRIVE_ONLY),
+        Ledge("floor", "เกาะขอบเหนือแถบแอร์", 0.030f, 0.970f, 0.895f, LedgeScope.ALWAYS)
     )
 
     fun mergeWithDefaults(saved: List<Ledge>, defaults: List<Ledge>): List<Ledge> {
@@ -130,10 +131,13 @@ data class CatSettings(
     val catScale: Float = 1.0f,
     val edgeMode: EdgeMode = EdgeMode.AUTO,
     val allowWallClimb: Boolean = true,
+    val autoDuckTopEdge: Boolean = true,
+    val avoidBottomBar: Boolean = true,
+    val bottomSafeYNorm: Float = 0.895f,
     val homeEnabled: Boolean = true,
     val homeStyle: CatHomeStyle = CatHomeStyle.CONDO,
     val homeXNorm: Float = 0.349f,
-    val homeYNorm: Float = 0.992f,
+    val homeYNorm: Float = 0.892f,
     val parkedInHome: Boolean = false,
     val tapThrough: Boolean = false,
     val soundEnabled: Boolean = false,

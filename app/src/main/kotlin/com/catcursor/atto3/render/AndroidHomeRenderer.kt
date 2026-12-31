@@ -394,6 +394,7 @@ object AndroidHomeRenderer {
         jumpArcSin: Float,
         jumpT: Float,
         landSquash: Float,
+        topDuckAmount: Float = 0f,
         meowBubbleTimer: Float,
         anchorX: Float,
         anchorY: Float,
@@ -471,6 +472,13 @@ object AndroidHomeRenderer {
             scaleY *= 1f - 0.14f * u
         }
 
+        val duck = topDuckAmount.coerceIn(0f, 1f)
+        if (!inHome && duck > 0.01f) {
+            // Cute low-profile duck/crouch along top edge so head never clips top frame
+            scaleX *= (1f - 0.08f * duck)
+            scaleY *= (1f - 0.27f * duck)
+        }
+
         val sz = if (inHome) homeStyle.catSizeDp * homeScale else drawSizePx
 
         // Subtle soft shadow under free cat
@@ -492,11 +500,14 @@ object AndroidHomeRenderer {
         canvas.drawBitmap(bitmap, srcRect, dstRectF, spritePaint)
         canvas.restore()
 
-        // MEOW speech bubble
+        // MEOW speech bubble (flip beside head when near top edge so bubble stays visible)
         if (meowBubbleTimer > 0f) {
             val alpha = ((meowBubbleTimer / 0.25f).coerceIn(0f, 1f) * 255).toInt()
+            val nearTop = duck > 0.35f || anchorY < sz * scaleY + 22f * density
+            val bubbleX = if (nearTop) anchorX + (-facing) * sz * 0.48f else anchorX - 18f * density
+            val bubbleY = if (nearTop) anchorY - sz * scaleY * 0.42f else anchorY - sz * scaleY - 6f * density
             canvas.save()
-            canvas.translate(anchorX - 18f * density, anchorY - sz - 6f * density)
+            canvas.translate(bubbleX, bubbleY)
             fillPaint.color = Color.argb(alpha, 255, 255, 255)
             strokePaint.color = Color.argb(alpha, 28, 30, 38)
             strokePaint.strokeWidth = 1.8f * density

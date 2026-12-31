@@ -173,6 +173,12 @@ class CatOverlayService : Service() {
                 simulator.jumpToNextLedge()
             }
 
+            ACTION_RESCUE_CAT -> {
+                simulator.rescueCat()
+                syncOverlayWindowsFrame(force = true)
+                updateNotification()
+            }
+
             ACTION_START_CALIBRATION -> {
                 openLedgeCalibrationOverlay()
             }
@@ -221,7 +227,8 @@ class CatOverlayService : Service() {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
@@ -276,6 +283,7 @@ class CatOverlayService : Service() {
 
     private fun flagsForInteractive(tapThrough: Boolean): Int {
         var flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
             WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
         if (tapThrough) {
@@ -391,7 +399,17 @@ class CatOverlayService : Service() {
             isLandscape = isLand,
             density = density,
             onSave = { nextLedges ->
-                val updated = prefs.load().withLedges(isLand, nextLedges)
+                val latest = prefs.load()
+                val calibratedFloor = nextLedges.firstOrNull { it.id == "floor" }
+                val updated = latest
+                    .withLedges(isLand, nextLedges)
+                    .let {
+                        if (calibratedFloor != null) {
+                            it.copy(bottomSafeYNorm = calibratedFloor.yNorm.coerceIn(0.70f, 0.97f))
+                        } else {
+                            it
+                        }
+                    }
                 prefs.save(updated)
                 simulator.applySettings(updated)
                 closeLedgeCalibrationOverlay()
@@ -404,7 +422,9 @@ class CatOverlayService : Service() {
             usableW,
             usableH,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
@@ -534,6 +554,7 @@ class CatOverlayService : Service() {
         const val ACTION_TOGGLE_SLEEP = "com.catcursor.atto3.ACTION_TOGGLE_SLEEP"
         const val ACTION_TOGGLE_TAP_THROUGH = "com.catcursor.atto3.ACTION_TOGGLE_TAP_THROUGH"
         const val ACTION_JUMP_DEMO = "com.catcursor.atto3.ACTION_JUMP_DEMO"
+        const val ACTION_RESCUE_CAT = "com.catcursor.atto3.ACTION_RESCUE_CAT"
         const val ACTION_START_CALIBRATION = "com.catcursor.atto3.ACTION_START_CALIBRATION"
 
         fun startOrUpdate(context: Context) {

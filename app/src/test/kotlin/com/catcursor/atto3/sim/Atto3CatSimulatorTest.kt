@@ -86,6 +86,38 @@ class Atto3CatSimulatorTest {
     }
 
     @Test
+    fun topEdgeAutoDuck_keepsHeadInsideTopFrameDuringWalkAndJump() {
+        val sim = Atto3CatSimulator(1280f, 720f, density = 1.5f, random = Random(3))
+        sim.applySettings(CatSettings(edgeMode = EdgeMode.HOME_LEDGES, autoDuckTopEdge = true))
+        val topLedge = Atto3Presets.defaultLandscapeLedges().first { it.id == "maps-top" }
+
+        sim.startJumpTo(topLedge.x1Px(1280f) + 120f, topLedge.yPx(720f), topLedge.id)
+        for (i in 0..80) {
+            sim.step(0.016f)
+            assertTrue("Cat head clipped above top frame at step $i: headY=${sim.effectiveHeadTopY()}", sim.effectiveHeadTopY() >= -2f)
+        }
+        assertTrue("Expected cat to auto-duck at top edge, duck=${sim.topDuckAmount}", sim.topDuckAmount > 0.5f)
+    }
+
+    @Test
+    fun bottomBarSafeGuard_keepsFloorAndDragPerchedAboveAcBar() {
+        val sim = Atto3CatSimulator(1280f, 720f, density = 1.5f, random = Random(5))
+        sim.applySettings(CatSettings(avoidBottomBar = true, bottomSafeYNorm = 0.895f))
+
+        // Try dragging cat all the way down behind the AC bar
+        sim.onCatDragStart()
+        sim.onCatDragMove(600f, 715f, deltaX = 4f)
+        sim.onCatDragEnd()
+        repeat(60) { sim.step(0.016f) }
+
+        val maxAllowedY = 720f * 0.895f + 1f
+        assertTrue("Cat slipped behind bottom AC bar: catY=${sim.catY} vs max=$maxAllowedY", sim.catY <= maxAllowedY)
+
+        sim.rescueCat()
+        assertTrue(sim.catY <= maxAllowedY)
+    }
+
+    @Test
     fun allTwelveBreedsAndCustomHaveValidSpriteKeysAndLabels() {
         assertTrue(CatBreed.entries.size == 13)
         for (breed in CatBreed.entries) {

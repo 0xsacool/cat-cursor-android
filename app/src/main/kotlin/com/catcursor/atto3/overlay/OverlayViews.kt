@@ -64,6 +64,7 @@ class CatOverlayView(
             jumpArcSin = sim.jumpSinProgress(),
             jumpT = sim.jumpNormalizedT(),
             landSquash = sim.landSquashTimer,
+            topDuckAmount = sim.topDuckAmount,
             meowBubbleTimer = sim.meowBubbleTimer,
             anchorX = localX,
             anchorY = localY,
@@ -277,7 +278,7 @@ class DragGuideOverlayView(
             val isSnap = l.id == snapId
             val x1 = l.x1Px(sim.screenW)
             val x2 = l.x2Px(sim.screenW)
-            val y = l.yPx(sim.screenH)
+            val y = sim.effectiveLedgeY(l)
 
             linePaint.color = if (isSnap) Color.rgb(16, 185, 129) else Color.argb(190, 56, 189, 248)
             linePaint.strokeWidth = (if (isSnap) 4f else 2.4f) * density
@@ -318,6 +319,7 @@ class LedgeCalibrationOverlayView(
 
     private var working: MutableList<Ledge> = initialLedges.map { it.clamped() }.toMutableList()
     private var selectedIdx: Int = 0
+    private var panelAtTopHalf: Boolean = true
     private var activeHandle: HandleMode = HandleMode.NONE
     private var startX = 0f
     private var startY = 0f
@@ -326,6 +328,8 @@ class LedgeCalibrationOverlayView(
     private enum class HandleMode { NONE, MOVE_Y, DRAG_X1, DRAG_X2 }
 
     private val dimPaint = Paint().apply { color = Color.argb(72, 10, 15, 28) }
+    private val safeZonePaint = Paint().apply { color = Color.argb(105, 239, 68, 68) }
+    private val topZonePaint = Paint().apply { color = Color.argb(75, 245, 158, 11) }
     private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
@@ -341,12 +345,28 @@ class LedgeCalibrationOverlayView(
     private val resetBtnRect = RectF()
     private val cancelBtnRect = RectF()
     private val toggleEnableRect = RectF()
+    private val movePanelRect = RectF()
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val w = width.toFloat().coerceAtLeast(1f)
         val h = height.toFloat().coerceAtLeast(1f)
         canvas.drawRect(0f, 0f, w, h, dimPaint)
+
+        // Visualize top status zone (auto-duck) and bottom AC bar danger zone (below floor line)
+        val topBandBottom = h * 0.095f
+        canvas.drawRect(0f, 0f, w, topBandBottom, topZonePaint)
+        textPaint.color = Color.argb(230, 254, 243, 199)
+        textPaint.textSize = 10.5f * density
+        canvas.drawText("โซนบาร์บน (น้องแมวจะย่อตัวอัตโนมัติไม่ให้หัวหลุดเฟรม)", w * 0.5f, topBandBottom - 6f * density, textPaint)
+
+        val floorY = (working.firstOrNull { it.id == "floor" }?.yNorm ?: 0.895f) * h
+        if (floorY < h - 4f) {
+            canvas.drawRect(0f, floorY, w, h, safeZonePaint)
+            textPaint.color = Color.argb(240, 254, 226, 226)
+            textPaint.textSize = 11f * density
+            canvas.drawText("โซนแถบแอร์ / Bar ด้านล่าง — น้องจะเกาะขอบบนเส้นนี้ ไม่จมลงไปติดหลัง bar", w * 0.5f, minOf(h - 10f * density, floorY + 20f * density), textPaint)
+        }
 
         for ((idx, l) in working.withIndex()) {
             val selected = idx == selectedIdx
@@ -357,6 +377,7 @@ class LedgeCalibrationOverlayView(
             linePaint.color = when {
                 !l.enabled -> Color.argb(120, 148, 163, 184)
                 selected -> Color.rgb(245, 158, 11)
+                l.id == "floor" -> Color.rgb(16, 185, 129)
                 else -> Color.argb(215, 56, 189, 248)
             }
             linePaint.strokeWidth = (if (selected) 4.2f else 2.8f) * density
@@ -366,7 +387,7 @@ class LedgeCalibrationOverlayView(
 
             // Left & right resize handles
             val r = (if (selected) 11f else 7.5f) * density
-            fillPaint.color = if (selected) Color.rgb(245, 158, 11) else Color.rgb(56, 189, 248)
+            fillPaint.color = if (selected) Color.rgb(245, 158, 11) else if (l.id == "floor") Color.rgb(16, 185, 129) else Color.rgb(56, 189, 248)
             canvas.drawCircle(x1, y, r, fillPaint)
             canvas.drawCircle(x2, y, r, fillPaint)
             borderPaint.color = Color.WHITE
@@ -387,11 +408,11 @@ class LedgeCalibrationOverlayView(
             canvas.drawText(label, lx, ly + 4f * density, textPaint)
         }
 
-        // Top-center floating control bar
-        val barW = minOf(w - 24f * density, 540f * density)
-        val barH = 92f * density
+        // Movable floating control bar (keeps out of the middle card edges)
+        val barW = minOf(w - 24f * density, 580f * density)
+        val barH = 96f * density
         val bx = (w - barW) * 0.5f
-        val by = h * 0.50f - barH * 0.5f
+        val by = if (panelAtTopHalf) h * 0.27f - barH * 0.5f else h * 0.65f - barH * 0.5f
         val panel = RectF(bx, by, bx + barW, by + barH)
         fillPaint.color = Color.argb(238, 17, 24, 39)
         canvas.drawRoundRect(panel, 18f * density, 18f * density, fillPaint)
@@ -399,23 +420,27 @@ class LedgeCalibrationOverlayView(
         borderPaint.strokeWidth = 1.6f * density
         canvas.drawRoundRect(panel, 18f * density, 18f * density, borderPaint)
 
-        val orientText = if (isLandscape) "แนวนอน (Landscape)" else "แนวตั้ง (Portrait)"
+        val orientText = if (isLandscape) "แนวนอน" else "แนวตั้ง"
         val selName = working.getOrNull(selectedIdx)?.nameTh ?: ""
         textPaint.color = Color.WHITE
         textPaint.textSize = 13f * density
-        canvas.drawText("ปรับแนวขอบ $orientText · เลือก: $selName", w * 0.5f, by + 23f * density, textPaint)
+        canvas.drawText("ปรับขอบ $orientText · เลือก: $selName", w * 0.5f, by + 23f * density, textPaint)
 
         textPaint.textSize = 11.5f * density
         textPaint.color = Color.rgb(203, 213, 225)
-        canvas.drawText("ลากเส้นขึ้น-ลง หรือลากจุดกลมซ้าย-ขวาให้ตรงขอบการ์ดจริงบนจอรถ", w * 0.5f, by + 41f * density, textPaint)
+        canvas.drawText("ลากเส้นเขียวเหนือแถบแอร์ให้พอดีขอบบนของ Bar เพื่อกันน้องติดหลังบาร์", w * 0.5f, by + 41f * density, textPaint)
 
-        val btnY1 = by + 51f * density
+        val btnY1 = by + 53f * density
         val btnY2 = by + barH - 10f * density
         val pad = 10f * density
-        val gap = 8f * density
-        val availW = barW - pad * 2f - gap * 3f
-        val bw = availW / 4f
+        val gap = 7f * density
+        val availW = barW - pad * 2f - gap * 4f
+        val bw = availW / 5f
         var cx = bx + pad
+
+        movePanelRect.set(cx, btnY1, cx + bw, btnY2)
+        drawActionBtn(canvas, movePanelRect, if (panelAtTopHalf) "ย้ายลงล่าง" else "ย้ายขึ้นบน", Color.rgb(30, 58, 138), Color.WHITE)
+        cx += bw + gap
 
         val selectedEnabled = working.getOrNull(selectedIdx)?.enabled ?: true
         toggleEnableRect.set(cx, btnY1, cx + bw, btnY2)
@@ -423,7 +448,7 @@ class LedgeCalibrationOverlayView(
         cx += bw + gap
 
         resetBtnRect.set(cx, btnY1, cx + bw, btnY2)
-        drawActionBtn(canvas, resetBtnRect, "รีเซ็ตค่าเดิม", Color.rgb(51, 65, 85), Color.WHITE)
+        drawActionBtn(canvas, resetBtnRect, "ค่าเดิม", Color.rgb(51, 65, 85), Color.WHITE)
         cx += bw + gap
 
         cancelBtnRect.set(cx, btnY1, cx + bw, btnY2)
@@ -438,7 +463,7 @@ class LedgeCalibrationOverlayView(
         fillPaint.color = bg
         canvas.drawRoundRect(rect, 999f, 999f, fillPaint)
         textPaint.color = fg
-        textPaint.textSize = 12f * density
+        textPaint.textSize = 11.5f * density
         canvas.drawText(title, rect.centerX(), rect.centerY() + 4f * density, textPaint)
     }
 
@@ -451,6 +476,11 @@ class LedgeCalibrationOverlayView(
 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                if (movePanelRect.contains(x, y)) {
+                    panelAtTopHalf = !panelAtTopHalf
+                    invalidate()
+                    return true
+                }
                 if (saveBtnRect.contains(x, y)) {
                     onSave(working.map { it.clamped() })
                     return true
@@ -525,7 +555,7 @@ class LedgeCalibrationOverlayView(
                 val updated = when (activeHandle) {
                     HandleMode.DRAG_X1 -> orig.copy(x1Norm = (orig.x1Norm + dxNorm).coerceIn(0.01f, orig.x2Norm - 0.06f))
                     HandleMode.DRAG_X2 -> orig.copy(x2Norm = (orig.x2Norm + dxNorm).coerceIn(orig.x1Norm + 0.06f, 0.99f))
-                    HandleMode.MOVE_Y -> orig.copy(yNorm = (orig.yNorm + dyNorm).coerceIn(0.04f, 0.995f))
+                    HandleMode.MOVE_Y -> orig.copy(yNorm = (orig.yNorm + dyNorm).coerceIn(0.07f, 0.985f))
                     HandleMode.NONE -> orig
                 }
                 working[selectedIdx] = updated.clamped()

@@ -45,7 +45,7 @@ class Atto3CatSimulator(
     // Cat foot anchor position in screen pixels
     var catX: Float = screenW * 0.58f
         private set
-    var catY: Float = screenH * 0.992f
+    var catY: Float = screenH * 0.895f
         private set
     var facing: Int = -1 // -1 = left, +1 = right
 
@@ -55,11 +55,13 @@ class Atto3CatSimulator(
         private set
     var walkFrameFloat: Float = 0f
         private set
+    var topDuckAmount: Float = 0f
+        private set
 
     // Home position (base bottom-center in pixels)
     var homeX: Float = screenW * 0.349f
         private set
-    var homeY: Float = screenH * 0.992f
+    var homeY: Float = screenH * 0.892f
         private set
     var inHome: Boolean = false
         private set
@@ -122,6 +124,37 @@ class Atto3CatSimulator(
     val homeScale: Float
         get() = 0.66f * density * settings.catScale.coerceIn(0.8f, 1.3f)
 
+    fun safeTopFootY(inAir: Boolean = false): Float {
+        val margin = if (inAir) 4f * density else 6f * density
+        val headHeight = if (settings.autoDuckTopEdge) catDrawSizePx * 0.72f else catDrawSizePx * 0.94f
+        return (headHeight + margin).coerceAtMost(screenH * 0.40f)
+    }
+
+    fun safeBottomFootY(): Float {
+        val hardBottom = screenH - 12f * density
+        return if (settings.avoidBottomBar) {
+            min(hardBottom, screenH * settings.bottomSafeYNorm.coerceIn(0.70f, 0.97f))
+                .coerceAtLeast(safeTopFootY() + 30f * density)
+        } else {
+            hardBottom
+        }
+    }
+
+    fun effectiveLedgeY(ledge: Ledge): Float =
+        ledge.yPx(screenH).coerceIn(safeTopFootY(), safeBottomFootY())
+
+    fun effectiveHeadTopY(): Float {
+        val heightScale = 1f - 0.28f * topDuckAmount
+        return catY - catDrawSizePx * heightScale * 0.95f
+    }
+
+    private fun computeDesiredTopDuck(): Float {
+        if (!settings.autoDuckTopEdge || inHome || wallSide != 0) return 0f
+        val topFoot = safeTopFootY()
+        val triggerY = max(screenH * 0.165f, topFoot + 38f * density)
+        return ((triggerY - catY) / max(1f, triggerY - topFoot)).coerceIn(0f, 1f)
+    }
+
     init {
         snapHomeFromSettings()
         if (settings.parkedInHome && settings.homeEnabled) {
@@ -130,12 +163,16 @@ class Atto3CatSimulator(
             val floor = activeLedges().lastOrNull() ?: Atto3Presets.defaultLandscapeLedges().last()
             currentLedgeId = floor.id
             catX = clampXOnLedge(floor, screenW * 0.56f)
-            catY = floor.yPx(screenH)
+            catY = effectiveLedgeY(floor)
+            topDuckAmount = computeDesiredTopDuck()
         }
     }
 
     fun applySettings(next: CatSettings) {
         val prevScale = settings.catScale
+        val prevAvoidBar = settings.avoidBottomBar
+        val prevSafeBottom = settings.bottomSafeYNorm
+        val prevAutoDuck = settings.autoDuckTopEdge
         settings = next
         snapHomeFromSettings()
         if (!next.homeEnabled && inHome) {
@@ -148,9 +185,17 @@ class Atto3CatSimulator(
         val effectiveDrive = computeEffectiveDriveMode()
         if (effectiveDrive != inDrivingSafeMode) {
             setDrivingSafeMode(effectiveDrive)
-        } else if (abs(prevScale - next.catScale) > 0.01f && !inHome && animState != CatAnimState.JUMP) {
+        } else if (
+            (abs(prevScale - next.catScale) > 0.01f ||
+                prevAvoidBar != next.avoidBottomBar ||
+                abs(prevSafeBottom - next.bottomSafeYNorm) > 0.002f ||
+                prevAutoDuck != next.autoDuckTopEdge) &&
+            !inHome &&
+            animState != CatAnimState.JUMP
+        ) {
             reclampCatToActiveLedge()
         }
+        topDuckAmount = computeDesiredTopDuck()
     }
 
     fun onViewportResized(newW: Float, newH: Float) {
@@ -169,9 +214,10 @@ class Atto3CatSimulator(
             val cur = activeLedges().firstOrNull { it.id == currentLedgeId } ?: safeFloorLedge()
             currentLedgeId = cur.id
             catX = clampXOnLedge(cur, xRatio * screenW)
-            catY = cur.yPx(screenH)
+            catY = effectiveLedgeY(cur)
             animState = CatAnimState.SIT
             wallSide = 0
+            topDuckAmount = computeDesiredTopDuck()
         }
     }
 
@@ -191,7 +237,7 @@ class Atto3CatSimulator(
         if (!stillAllowed || (effective && currentLedge?.scope == LedgeScope.HOME_ONLY)) {
             val floor = safeFloorLedge()
             val safeX = clampXOnLedge(floor, catX)
-            startJumpTo(safeX, floor.yPx(screenH), floor.id)
+            startJumpTo(safeX, effectiveLedgeY(floor), floor.id)
         }
     }
 
@@ -218,13 +264,13 @@ class Atto3CatSimulator(
         val ledges = settings.ledgesFor(isLandscape)
         return ledges.firstOrNull { it.id == "floor" }
             ?: ledges.lastOrNull()
-            ?: Ledge("floor", "ขอบล่าง", 0.03f, 0.97f, 0.992f, LedgeScope.ALWAYS)
+            ?: Ledge("floor", "เกาะขอบเหนือแถบแอร์", 0.03f, 0.97f, 0.895f, LedgeScope.ALWAYS)
     }
 
     private fun snapHomeFromSettings() {
         val marginX = 48f * density
         homeX = (settings.homeXNorm * screenW).coerceIn(marginX, screenW - marginX)
-        homeY = (settings.homeYNorm * screenH).coerceIn(90f * density, screenH * 0.995f)
+        homeY = (settings.homeYNorm * screenH).coerceIn(90f * density, safeBottomFootY())
     }
 
     fun homeBedCenterPx(): Pair<Float, Float> {
@@ -243,7 +289,32 @@ class Atto3CatSimulator(
         val ledge = activeLedges().firstOrNull { it.id == currentLedgeId } ?: safeFloorLedge()
         currentLedgeId = ledge.id
         catX = clampXOnLedge(ledge, catX)
-        catY = ledge.yPx(screenH)
+        catY = effectiveLedgeY(ledge)
+        topDuckAmount = computeDesiredTopDuck()
+    }
+
+    fun rescueCat() {
+        isDraggingCat = false
+        homeDropReady = false
+        ledgeDropSnap = null
+        dragTiltRad = 0f
+        wallSide = 0
+        if (inHome) {
+            inHome = false
+            onParkedStateChanged?.invoke(false)
+        }
+        val active = activeLedges()
+        val preferred = active.firstOrNull { it.id == "maps-bottom" || it.id == "p-dock-top" }
+            ?: safeFloorLedge()
+        currentLedgeId = preferred.id
+        catX = clampXOnLedge(preferred, screenW * 0.58f)
+        catY = effectiveLedgeY(preferred)
+        animState = CatAnimState.SIT
+        landSquashTimer = 0.18f
+        topDuckAmount = computeDesiredTopDuck()
+        actionCooldown = 2.0f
+        spawnParticles(catX, catY - 12f * density, ParticleKind.SPARKLE, 6)
+        meowBubbleTimer = 1.2f
     }
 
     fun jumpToNextLedge() {
@@ -258,7 +329,9 @@ class Atto3CatSimulator(
         if (settings.allowWallClimb && wallSide == 0 && random.nextFloat() < 0.22f) {
             val side = if (catX < screenW * 0.5f) -1 else 1
             val targetX = if (side < 0) 24f * density else screenW - 24f * density
-            val targetY = (screenH * (0.25f + random.nextFloat() * 0.45f))
+            val minWallY = max(safeTopFootY() + 20f * density, screenH * 0.22f)
+            val maxWallY = max(minWallY + 20f * density, safeBottomFootY() - 56f * density)
+            val targetY = (minWallY + random.nextFloat() * (maxWallY - minWallY))
             startJumpToWall(targetX, targetY, side)
             return
         }
@@ -267,25 +340,31 @@ class Atto3CatSimulator(
         val minX = next.x1Px(screenW) + 30f * density
         val maxX = max(minX + 4f, next.x2Px(screenW) - 30f * density)
         val tx = minX + random.nextFloat() * (maxX - minX)
-        startJumpTo(tx, next.yPx(screenH), next.id)
+        startJumpTo(tx, effectiveLedgeY(next), next.id)
     }
 
     fun startJumpTo(tx: Float, ty: Float, ledgeId: String) {
         inHome = false
         wallSide = 0
+        val clampedEndY = ty.coerceIn(safeTopFootY(), safeBottomFootY())
+        val clampedStartY = catY.coerceIn(safeTopFootY(), safeBottomFootY())
         val dx = tx - catX
-        val dy = ty - catY
+        val dy = clampedEndY - clampedStartY
         if (abs(dx) > 4f) facing = if (dx >= 0f) 1 else -1
         jumpStartX = catX
-        jumpStartY = catY
+        jumpStartY = clampedStartY
         jumpEndX = tx
-        jumpEndY = ty
+        jumpEndY = clampedEndY
         jumpTargetLedgeId = ledgeId
         jumpTargetWallSide = 0
         val dist = hypot(dx, dy)
         jumpDur = (0.38f + dist / (560f * density)).coerceIn(0.45f, 0.90f)
-        val verticalBoost = if (jumpStartY > jumpEndY) 46f * density else 28f * density
-        jumpArcPx = (dist * 0.23f + verticalBoost).coerceIn(48f * density, 145f * density)
+        val verticalBoost = if (jumpStartY > jumpEndY) 42f * density else 26f * density
+        val rawArc = (dist * 0.22f + verticalBoost).coerceIn(36f * density, 138f * density)
+        // Limit arc peak so head never shoots out above the top of the screen
+        val minAnchorY = min(jumpStartY, jumpEndY)
+        val headroom = max(10f * density, minAnchorY - safeTopFootY(inAir = true))
+        jumpArcPx = rawArc.coerceAtMost(max(22f * density, headroom * 0.95f))
         jumpT = 0f
         crouchTimer = 0.14f
         animState = CatAnimState.CROUCH
@@ -294,18 +373,24 @@ class Atto3CatSimulator(
     private fun startJumpToWall(tx: Float, ty: Float, side: Int) {
         inHome = false
         wallSide = 0
+        val minWallY = max(safeTopFootY() + 18f * density, screenH * 0.18f)
+        val maxWallY = max(minWallY + 12f * density, safeBottomFootY() - 28f * density)
+        val clampedEndY = ty.coerceIn(minWallY, maxWallY)
+        val clampedStartY = catY.coerceIn(safeTopFootY(), safeBottomFootY())
         val dx = tx - catX
-        val dy = ty - catY
+        val dy = clampedEndY - clampedStartY
         if (abs(dx) > 4f) facing = if (dx >= 0f) 1 else -1
         jumpStartX = catX
-        jumpStartY = catY
+        jumpStartY = clampedStartY
         jumpEndX = tx
-        jumpEndY = ty
+        jumpEndY = clampedEndY
         jumpTargetLedgeId = currentLedgeId
         jumpTargetWallSide = side
         val dist = hypot(dx, dy)
         jumpDur = (0.38f + dist / (560f * density)).coerceIn(0.45f, 0.85f)
-        jumpArcPx = (dist * 0.20f + 30f * density).coerceIn(42f * density, 120f * density)
+        val rawArc = (dist * 0.20f + 28f * density).coerceIn(36f * density, 118f * density)
+        val headroom = max(10f * density, min(jumpStartY, jumpEndY) - safeTopFootY(inAir = true))
+        jumpArcPx = rawArc.coerceAtMost(max(22f * density, headroom * 0.95f))
         jumpT = 0f
         crouchTimer = 0.14f
         animState = CatAnimState.CROUCH
@@ -315,6 +400,7 @@ class Atto3CatSimulator(
         if (!settings.homeEnabled) return
         inHome = true
         wallSide = 0
+        topDuckAmount = 0f
         animState = CatAnimState.SLEEP
         homeBounce = 1.0f
         val (bx, by) = homeBedCenterPx()
@@ -335,7 +421,7 @@ class Atto3CatSimulator(
             val floor = safeFloorLedge()
             val offset = if (homeX > screenW * 0.5f) -64f * density else 64f * density
             val tx = clampXOnLedge(floor, homeX + offset)
-            startJumpTo(tx, floor.yPx(screenH), floor.id)
+            startJumpTo(tx, effectiveLedgeY(floor), floor.id)
         } else {
             animState = CatAnimState.SIT
         }
@@ -347,7 +433,7 @@ class Atto3CatSimulator(
             animState = CatAnimState.CLICK
             clickTimer = 0.40f
         }
-        spawnParticles(catX, catY - 32f * density, ParticleKind.SPARKLE, 5)
+        spawnParticles(catX, max(safeTopFootY() * 0.5f, catY - 28f * density), ParticleKind.SPARKLE, 5)
         if (settings.soundEnabled) {
             onMeowRequested?.invoke()
         }
@@ -374,7 +460,8 @@ class Atto3CatSimulator(
         }
         val padX = 28f * density
         catX = rawCenterX.coerceIn(padX, screenW - padX)
-        catY = rawFootY.coerceIn(40f * density, screenH - 12f * density)
+        catY = rawFootY.coerceIn(safeTopFootY(), safeBottomFootY())
+        topDuckAmount = computeDesiredTopDuck()
         dragTiltRad = (dragTiltRad * 0.74f + (deltaX / density) * 0.014f).coerceIn(-0.36f, 0.36f)
         homeDropReady = isNearHomeDrop(catX, catY)
         ledgeDropSnap = if (homeDropReady) null else findNearestDropLedge(catX, catY, 54f * density)
@@ -395,23 +482,24 @@ class Atto3CatSimulator(
             val match = ledgeDropSnap!!
             currentLedgeId = match.ledge.id
             catX = match.snapX
-            catY = match.snapY
+            catY = match.snapY.coerceIn(safeTopFootY(), safeBottomFootY())
             animState = CatAnimState.SIT
             landSquashTimer = 0.16f
             actionCooldown = 1.8f
+            topDuckAmount = computeDesiredTopDuck()
             spawnParticles(catX, catY, ParticleKind.DUST, 4)
         } else {
-            // Fall gracefully onto the nearest ledge below or safe floor
+            // Fall gracefully onto the nearest visible ledge below or safe perch floor
             val candidate = activeLedges()
                 .filter { l ->
-                    val ly = l.yPx(screenH)
+                    val ly = effectiveLedgeY(l)
                     ly >= catY - 12f * density &&
                         catX >= l.x1Px(screenW) - 24f * density &&
                         catX <= l.x2Px(screenW) + 24f * density
                 }
-                .minByOrNull { it.yPx(screenH) }
+                .minByOrNull { effectiveLedgeY(it) }
                 ?: safeFloorLedge()
-            startJumpTo(clampXOnLedge(candidate, catX), candidate.yPx(screenH), candidate.id)
+            startJumpTo(clampXOnLedge(candidate, catX), effectiveLedgeY(candidate), candidate.id)
         }
         homeDropReady = false
         ledgeDropSnap = null
@@ -422,7 +510,7 @@ class Atto3CatSimulator(
         isDraggingHome = true
         val marginX = 48f * density
         homeX = newHomeX.coerceIn(marginX, screenW - marginX)
-        homeY = newHomeY.coerceIn(90f * density, screenH * 0.995f)
+        homeY = newHomeY.coerceIn(90f * density, safeBottomFootY())
         if (inHome) {
             val (bx, by) = homeBedCenterPx()
             catX = bx
@@ -435,7 +523,8 @@ class Atto3CatSimulator(
         isDraggingHome = false
         homeBounce = 0.65f
         val xNorm = (homeX / screenW).coerceIn(0.05f, 0.95f)
-        val yNorm = (homeY / screenH).coerceIn(0.15f, 0.995f)
+        val maxYNorm = (safeBottomFootY() / screenH).coerceIn(0.15f, 0.985f)
+        val yNorm = (homeY / screenH).coerceIn(0.15f, maxYNorm)
         settings = settings.copy(homeXNorm = xNorm, homeYNorm = yNorm)
         onHomePositionCommitted?.invoke(xNorm, yNorm)
     }
@@ -456,7 +545,7 @@ class Atto3CatSimulator(
         var bestDist = maxDistPx
         for (l in activeLedges()) {
             val sx = clampXOnLedge(l, xPx)
-            val sy = l.yPx(screenH)
+            val sy = effectiveLedgeY(l)
             val d = hypot(xPx - sx, footYPx - sy)
             if (d < bestDist) {
                 bestDist = d
@@ -473,6 +562,10 @@ class Atto3CatSimulator(
         if (landSquashTimer > 0f) landSquashTimer = max(0f, landSquashTimer - dt)
         if (meowBubbleTimer > 0f) meowBubbleTimer = max(0f, meowBubbleTimer - dt)
         toyAngle = sin(elapsed * 2.2f) * 0.09f
+
+        // Smoothly interpolate auto-duck crouch when approaching or leaving top edge
+        val desiredDuck = computeDesiredTopDuck()
+        topDuckAmount += (desiredDuck - topDuckAmount) * min(1f, dt * 10f)
 
         // Update particles
         var i = particles.size - 1
@@ -513,11 +606,13 @@ class Atto3CatSimulator(
                 jumpT += dt / jumpDur
                 if (jumpT >= 1f) {
                     catX = jumpEndX
-                    catY = jumpEndY
+                    catY = jumpEndY.coerceIn(safeTopFootY(), safeBottomFootY())
                     if (jumpTargetWallSide != 0) {
                         wallSide = jumpTargetWallSide
                         animState = CatAnimState.WALL_CLIMB
-                        wallTargetY = (catY - 90f * density).coerceIn(72f * density, screenH - 72f * density)
+                        val minWallY = max(safeTopFootY() + 18f * density, screenH * 0.16f)
+                        val maxWallY = max(minWallY + 12f * density, safeBottomFootY() - 28f * density)
+                        wallTargetY = (catY - 78f * density).coerceIn(minWallY, maxWallY)
                         actionCooldown = 1.4f + random.nextFloat()
                         landSquashTimer = 0.14f
                     } else {
@@ -530,7 +625,8 @@ class Atto3CatSimulator(
                 } else {
                     val u = jumpT
                     catX = jumpStartX + (jumpEndX - jumpStartX) * u
-                    catY = jumpStartY + (jumpEndY - jumpStartY) * u - sin(u * PI.toFloat()) * jumpArcPx
+                    val rawY = jumpStartY + (jumpEndY - jumpStartY) * u - sin(u * PI.toFloat()) * jumpArcPx
+                    catY = rawY.coerceIn(safeTopFootY(inAir = true), safeBottomFootY())
                     walkFrameFloat = (walkFrameFloat + dt * 10f) % 8f
                 }
             }
@@ -547,7 +643,7 @@ class Atto3CatSimulator(
                         val ledges = activeLedges()
                         val target = ledges[random.nextInt(ledges.size)]
                         val tx = clampXOnLedge(target, if (wallSide < 0) screenW * 0.22f else screenW * 0.78f)
-                        startJumpTo(tx, target.yPx(screenH), target.id)
+                        startJumpTo(tx, effectiveLedgeY(target), target.id)
                     }
                 }
             }
@@ -570,7 +666,7 @@ class Atto3CatSimulator(
                     facing = if (diff >= 0f) 1 else -1
                     val nextX = catX + facing * (92f * density * dt)
                     catX = clampXOnLedge(ledge, nextX)
-                    catY = ledge.yPx(screenH)
+                    catY = effectiveLedgeY(ledge)
                     walkFrameFloat = (walkFrameFloat + dt * 11.5f) % 8f
                 }
             }

@@ -209,6 +209,9 @@ fun MainScreen() {
                             onJumpDemo = {
                                 if (serviceAlive) CatOverlayService.sendAction(context, CatOverlayService.ACTION_JUMP_DEMO)
                             },
+                            onRescueCat = {
+                                if (serviceAlive) CatOverlayService.sendAction(context, CatOverlayService.ACTION_RESCUE_CAT)
+                            },
                             onToggleSleep = {
                                 if (serviceAlive) CatOverlayService.sendAction(context, CatOverlayService.ACTION_TOGGLE_SLEEP)
                             },
@@ -236,6 +239,8 @@ fun MainScreen() {
                             onResetLedges = {
                                 updateSettings(
                                     settings.copy(
+                                        bottomSafeYNorm = 0.895f,
+                                        homeYNorm = 0.892f,
                                         landscapeLedges = Atto3Presets.defaultLandscapeLedges(),
                                         portraitLedges = Atto3Presets.defaultPortraitLedges()
                                     )
@@ -261,6 +266,9 @@ fun MainScreen() {
                         onJumpDemo = {
                             if (serviceAlive) CatOverlayService.sendAction(context, CatOverlayService.ACTION_JUMP_DEMO)
                         },
+                        onRescueCat = {
+                            if (serviceAlive) CatOverlayService.sendAction(context, CatOverlayService.ACTION_RESCUE_CAT)
+                        },
                         onToggleSleep = {
                             if (serviceAlive) CatOverlayService.sendAction(context, CatOverlayService.ACTION_TOGGLE_SLEEP)
                         },
@@ -280,6 +288,8 @@ fun MainScreen() {
                         onResetLedges = {
                             updateSettings(
                                 settings.copy(
+                                    bottomSafeYNorm = 0.895f,
+                                    homeYNorm = 0.892f,
                                     landscapeLedges = Atto3Presets.defaultLandscapeLedges(),
                                     portraitLedges = Atto3Presets.defaultPortraitLedges()
                                 )
@@ -301,6 +311,7 @@ private fun HeaderPreviewCard(
     hasOverlayPerm: Boolean,
     onToggleOverlay: () -> Unit,
     onJumpDemo: () -> Unit,
+    onRescueCat: () -> Unit,
     onToggleSleep: () -> Unit,
     onCalibrate: () -> Unit
 ) {
@@ -379,19 +390,27 @@ private fun HeaderPreviewCard(
                     onClick = onJumpDemo,
                     enabled = serviceRunning,
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
                 ) {
-                    Text("กระโดดโชว์", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("กระโดดโชว์", fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                OutlinedButton(
+                    onClick = onRescueCat,
+                    enabled = serviceRunning,
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+                ) {
+                    Text("เรียกขึ้นขอบ", fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 OutlinedButton(
                     onClick = onToggleSleep,
                     enabled = serviceRunning,
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
                 ) {
                     Text(
                         if (settings.parkedInHome) "ปลุกแมว" else "เข้าบ้านนอน",
-                        fontSize = 12.sp,
+                        fontSize = 11.5.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -765,6 +784,34 @@ private fun BehaviorAndSafetyCard(
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
                     )
                 }
+            }
+        }
+
+        ToggleRow(
+            title = "ย่อตัวอัตโนมัติเมื่อขึ้นขอบบน",
+            subtitle = "น้องแมวจะก้มหมอบให้เตี้ยลงเวลาขึ้นการ์ดบนสุด ไม่ให้หัวหลุดเฟรม",
+            checked = settings.autoDuckTopEdge,
+            onCheckedChange = { onUpdate(settings.copy(autoDuckTopEdge = it)) }
+        )
+
+        ToggleRow(
+            title = "เกาะขอบเหนือแถบแอร์ด้านล่าง (กันติดหลัง bar)",
+            subtitle = "ให้น้องเดินเกาะขอบเหนือแถบแอร์/Dock ไม่ร่วงลงหลังบาร์จนจับออกไม่ได้",
+            checked = settings.avoidBottomBar,
+            onCheckedChange = { onUpdate(settings.copy(avoidBottomBar = it)) }
+        )
+
+        if (settings.avoidBottomBar) {
+            Column {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("ระดับความสูงขอบเหนือแถบแอร์", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("${(settings.bottomSafeYNorm * 100).toInt()}%", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+                Slider(
+                    value = settings.bottomSafeYNorm,
+                    onValueChange = { onUpdate(settings.copy(bottomSafeYNorm = it)) },
+                    valueRange = 0.78f..0.94f
+                )
             }
         }
 

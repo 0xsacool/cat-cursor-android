@@ -20,7 +20,19 @@ class CatPreferences(context: Context) {
     fun load(): CatSettings {
         val landDef = Atto3Presets.defaultLandscapeLedges()
         val portDef = Atto3Presets.defaultPortraitLedges()
-        return CatSettings(
+        val schemaVer = prefs.getInt(KEY_SCHEMA_VER, 1)
+
+        var homeY = prefs.getFloat(KEY_HOME_Y, 0.892f).coerceIn(0.15f, 0.985f)
+        var rawLand = decodeLedges(prefs.getString(KEY_LAND_LEDGES, null))
+        var rawPort = decodeLedges(prefs.getString(KEY_PORT_LEDGES, null))
+
+        if (schemaVer < CURRENT_SCHEMA_VER) {
+            if (homeY > 0.91f) homeY = 0.892f
+            rawLand = migrateOldV1Ledges(rawLand, landDef)
+            rawPort = migrateOldV1Ledges(rawPort, portDef)
+        }
+
+        val loaded = CatSettings(
             overlayRunning = prefs.getBoolean(KEY_OVERLAY_RUNNING, false),
             breed = CatBreed.fromId(prefs.getString(KEY_BREED, CatBreed.MINE_TABBY.id)),
             customCoatArgb = prefs.getInt(KEY_CUSTOM_COAT, 0xFFF59E0B.toInt()),
@@ -28,28 +40,46 @@ class CatPreferences(context: Context) {
             catScale = prefs.getFloat(KEY_CAT_SCALE, 1.0f).coerceIn(0.65f, 1.6f),
             edgeMode = EdgeMode.fromId(prefs.getString(KEY_EDGE_MODE, EdgeMode.AUTO.id)),
             allowWallClimb = prefs.getBoolean(KEY_ALLOW_WALL, true),
+            autoDuckTopEdge = prefs.getBoolean(KEY_AUTO_DUCK_TOP, true),
+            avoidBottomBar = prefs.getBoolean(KEY_AVOID_BOTTOM_BAR, true),
+            bottomSafeYNorm = prefs.getFloat(KEY_BOTTOM_SAFE_Y, 0.895f).coerceIn(0.70f, 0.97f),
             homeEnabled = prefs.getBoolean(KEY_HOME_ENABLED, true),
             homeStyle = CatHomeStyle.fromId(prefs.getString(KEY_HOME_STYLE, CatHomeStyle.CONDO.id)),
             homeXNorm = prefs.getFloat(KEY_HOME_X, 0.349f).coerceIn(0.05f, 0.95f),
-            homeYNorm = prefs.getFloat(KEY_HOME_Y, 0.992f).coerceIn(0.15f, 0.995f),
+            homeYNorm = homeY,
             parkedInHome = prefs.getBoolean(KEY_PARKED, false),
             tapThrough = prefs.getBoolean(KEY_TAP_THROUGH, false),
             soundEnabled = prefs.getBoolean(KEY_SOUND_ENABLED, false),
             soundVolume = prefs.getFloat(KEY_SOUND_VOL, 0.45f).coerceIn(0f, 1f),
             startOnBoot = prefs.getBoolean(KEY_START_BOOT, false),
-            landscapeLedges = Atto3Presets.mergeWithDefaults(
-                decodeLedges(prefs.getString(KEY_LAND_LEDGES, null)),
-                landDef
-            ),
-            portraitLedges = Atto3Presets.mergeWithDefaults(
-                decodeLedges(prefs.getString(KEY_PORT_LEDGES, null)),
-                portDef
-            )
+            landscapeLedges = Atto3Presets.mergeWithDefaults(rawLand, landDef),
+            portraitLedges = Atto3Presets.mergeWithDefaults(rawPort, portDef)
         )
+        if (schemaVer < CURRENT_SCHEMA_VER) {
+            save(loaded)
+        }
+        return loaded
+    }
+
+    private fun migrateOldV1Ledges(saved: List<Ledge>, defaults: List<Ledge>): List<Ledge> {
+        if (saved.isEmpty()) return defaults
+        val defById = defaults.associateBy { it.id }
+        return saved.map { l ->
+            val def = defById[l.id] ?: return@map l
+            when {
+                l.id == "floor" && l.yNorm > 0.93f -> def.copy(enabled = l.enabled)
+                (l.id == "maps-top" || l.id == "cards-top" || l.id == "p-top-card") && l.yNorm < 0.08f ->
+                    def.copy(enabled = l.enabled)
+                l.id == "maps-bottom" && kotlin.math.abs(l.yNorm - 0.840f) < 0.015f ->
+                    def.copy(enabled = l.enabled)
+                else -> l
+            }
+        }
     }
 
     fun save(settings: CatSettings) {
         prefs.edit()
+            .putInt(KEY_SCHEMA_VER, CURRENT_SCHEMA_VER)
             .putBoolean(KEY_OVERLAY_RUNNING, settings.overlayRunning)
             .putString(KEY_BREED, settings.breed.id)
             .putInt(KEY_CUSTOM_COAT, settings.customCoatArgb)
@@ -57,6 +87,9 @@ class CatPreferences(context: Context) {
             .putFloat(KEY_CAT_SCALE, settings.catScale)
             .putString(KEY_EDGE_MODE, settings.edgeMode.id)
             .putBoolean(KEY_ALLOW_WALL, settings.allowWallClimb)
+            .putBoolean(KEY_AUTO_DUCK_TOP, settings.autoDuckTopEdge)
+            .putBoolean(KEY_AVOID_BOTTOM_BAR, settings.avoidBottomBar)
+            .putFloat(KEY_BOTTOM_SAFE_Y, settings.bottomSafeYNorm)
             .putBoolean(KEY_HOME_ENABLED, settings.homeEnabled)
             .putString(KEY_HOME_STYLE, settings.homeStyle.id)
             .putFloat(KEY_HOME_X, settings.homeXNorm)
@@ -117,6 +150,8 @@ class CatPreferences(context: Context) {
 
     companion object {
         private const val PREFS_NAME = "cat_cursor_atto3_prefs"
+        private const val CURRENT_SCHEMA_VER = 2
+        private const val KEY_SCHEMA_VER = "prefs_schema_ver"
         private const val KEY_OVERLAY_RUNNING = "overlay_running"
         private const val KEY_BREED = "breed"
         private const val KEY_CUSTOM_COAT = "custom_coat"
@@ -124,6 +159,9 @@ class CatPreferences(context: Context) {
         private const val KEY_CAT_SCALE = "cat_scale"
         private const val KEY_EDGE_MODE = "edge_mode"
         private const val KEY_ALLOW_WALL = "allow_wall"
+        private const val KEY_AUTO_DUCK_TOP = "auto_duck_top"
+        private const val KEY_AVOID_BOTTOM_BAR = "avoid_bottom_bar"
+        private const val KEY_BOTTOM_SAFE_Y = "bottom_safe_y"
         private const val KEY_HOME_ENABLED = "home_enabled"
         private const val KEY_HOME_STYLE = "home_style"
         private const val KEY_HOME_X = "home_x"
