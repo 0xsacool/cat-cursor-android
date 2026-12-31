@@ -22,14 +22,18 @@ class CatPreferences(context: Context) {
         val portDef = Atto3Presets.defaultPortraitLedges()
         val schemaVer = prefs.getInt(KEY_SCHEMA_VER, 1)
 
-        var homeY = prefs.getFloat(KEY_HOME_Y, 0.892f).coerceIn(0.15f, 0.985f)
+        var homeY = prefs.getFloat(KEY_HOME_Y, 0.960f).coerceIn(0.15f, 0.995f)
+        var bottomSafe = prefs.getFloat(KEY_BOTTOM_SAFE_Y, 0.960f).coerceIn(0.75f, 0.995f)
         var rawLand = decodeLedges(prefs.getString(KEY_LAND_LEDGES, null))
         var rawPort = decodeLedges(prefs.getString(KEY_PORT_LEDGES, null))
 
         if (schemaVer < CURRENT_SCHEMA_VER) {
-            if (homeY > 0.91f) homeY = 0.892f
-            rawLand = migrateOldV1Ledges(rawLand, landDef)
-            rawPort = migrateOldV1Ledges(rawPort, portDef)
+            if (homeY > 0.985f || kotlin.math.abs(homeY - 0.892f) < 0.005f) homeY = 0.960f
+            if (kotlin.math.abs(bottomSafe - 0.895f) < 0.005f || kotlin.math.abs(bottomSafe - 0.940f) < 0.005f) {
+                bottomSafe = 0.960f
+            }
+            rawLand = migrateLedgesToV3(rawLand, landDef, bottomSafe)
+            rawPort = migrateLedgesToV3(rawPort, portDef, bottomSafe)
         }
 
         val loaded = CatSettings(
@@ -42,7 +46,7 @@ class CatPreferences(context: Context) {
             allowWallClimb = prefs.getBoolean(KEY_ALLOW_WALL, true),
             autoDuckTopEdge = prefs.getBoolean(KEY_AUTO_DUCK_TOP, true),
             avoidBottomBar = prefs.getBoolean(KEY_AVOID_BOTTOM_BAR, true),
-            bottomSafeYNorm = prefs.getFloat(KEY_BOTTOM_SAFE_Y, 0.895f).coerceIn(0.70f, 0.97f),
+            bottomSafeYNorm = bottomSafe,
             homeEnabled = prefs.getBoolean(KEY_HOME_ENABLED, true),
             homeStyle = CatHomeStyle.fromId(prefs.getString(KEY_HOME_STYLE, CatHomeStyle.CONDO.id)),
             homeXNorm = prefs.getFloat(KEY_HOME_X, 0.349f).coerceIn(0.05f, 0.95f),
@@ -61,13 +65,14 @@ class CatPreferences(context: Context) {
         return loaded
     }
 
-    private fun migrateOldV1Ledges(saved: List<Ledge>, defaults: List<Ledge>): List<Ledge> {
+    private fun migrateLedgesToV3(saved: List<Ledge>, defaults: List<Ledge>, bottomSafe: Float): List<Ledge> {
         if (saved.isEmpty()) return defaults
         val defById = defaults.associateBy { it.id }
         return saved.map { l ->
             val def = defById[l.id] ?: return@map l
             when {
-                l.id == "floor" && l.yNorm > 0.93f -> def.copy(enabled = l.enabled)
+                l.id == "floor" && (l.yNorm > 0.985f || kotlin.math.abs(l.yNorm - 0.895f) < 0.005f) ->
+                    def.copy(yNorm = bottomSafe, enabled = l.enabled)
                 (l.id == "maps-top" || l.id == "cards-top" || l.id == "p-top-card") && l.yNorm < 0.08f ->
                     def.copy(enabled = l.enabled)
                 l.id == "maps-bottom" && kotlin.math.abs(l.yNorm - 0.840f) < 0.015f ->
@@ -150,7 +155,7 @@ class CatPreferences(context: Context) {
 
     companion object {
         private const val PREFS_NAME = "cat_cursor_atto3_prefs"
-        private const val CURRENT_SCHEMA_VER = 2
+        private const val CURRENT_SCHEMA_VER = 3
         private const val KEY_SCHEMA_VER = "prefs_schema_ver"
         private const val KEY_OVERLAY_RUNNING = "overlay_running"
         private const val KEY_BREED = "breed"

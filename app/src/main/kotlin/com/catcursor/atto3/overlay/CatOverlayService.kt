@@ -405,7 +405,7 @@ class CatOverlayService : Service() {
                     .withLedges(isLand, nextLedges)
                     .let {
                         if (calibratedFloor != null) {
-                            it.copy(bottomSafeYNorm = calibratedFloor.yNorm.coerceIn(0.70f, 0.97f))
+                            it.copy(bottomSafeYNorm = calibratedFloor.yNorm.coerceIn(0.75f, 0.995f))
                         } else {
                             it
                         }

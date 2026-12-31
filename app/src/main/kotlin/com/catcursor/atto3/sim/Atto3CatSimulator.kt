@@ -131,9 +131,9 @@ class Atto3CatSimulator(
     }
 
     fun safeBottomFootY(): Float {
-        val hardBottom = screenH - 12f * density
+        val hardBottom = screenH - 3f * density
         return if (settings.avoidBottomBar) {
-            min(hardBottom, screenH * settings.bottomSafeYNorm.coerceIn(0.70f, 0.97f))
+            min(hardBottom, screenH * settings.bottomSafeYNorm.coerceIn(0.75f, 0.995f))
                 .coerceAtLeast(safeTopFootY() + 30f * density)
         } else {
             hardBottom
@@ -173,6 +173,7 @@ class Atto3CatSimulator(
         val prevAvoidBar = settings.avoidBottomBar
         val prevSafeBottom = settings.bottomSafeYNorm
         val prevAutoDuck = settings.autoDuckTopEdge
+        val prevHomeY = settings.homeYNorm
         settings = next
         snapHomeFromSettings()
         if (!next.homeEnabled && inHome) {
@@ -182,13 +183,19 @@ class Atto3CatSimulator(
         } else if (!next.parkedInHome && inHome && !isDraggingCat) {
             wakeFromHome(jumpToFloor = true)
         }
+        if (inHome) {
+            val (bx, by) = homeBedCenterPx()
+            catX = bx
+            catY = by + 10f * density
+        }
         val effectiveDrive = computeEffectiveDriveMode()
         if (effectiveDrive != inDrivingSafeMode) {
             setDrivingSafeMode(effectiveDrive)
         } else if (
             (abs(prevScale - next.catScale) > 0.01f ||
                 prevAvoidBar != next.avoidBottomBar ||
-                abs(prevSafeBottom - next.bottomSafeYNorm) > 0.002f ||
+                abs(prevSafeBottom - next.bottomSafeYNorm) > 0.001f ||
+                abs(prevHomeY - next.homeYNorm) > 0.001f ||
                 prevAutoDuck != next.autoDuckTopEdge) &&
             !inHome &&
             animState != CatAnimState.JUMP
@@ -523,7 +530,7 @@ class Atto3CatSimulator(
         isDraggingHome = false
         homeBounce = 0.65f
         val xNorm = (homeX / screenW).coerceIn(0.05f, 0.95f)
-        val maxYNorm = (safeBottomFootY() / screenH).coerceIn(0.15f, 0.985f)
+        val maxYNorm = (safeBottomFootY() / screenH).coerceIn(0.15f, 0.995f)
         val yNorm = (homeY / screenH).coerceIn(0.15f, maxYNorm)
         settings = settings.copy(homeXNorm = xNorm, homeYNorm = yNorm)
         onHomePositionCommitted?.invoke(xNorm, yNorm)

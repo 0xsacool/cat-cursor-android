@@ -100,11 +100,11 @@ class Atto3CatSimulatorTest {
     }
 
     @Test
-    fun bottomBarSafeGuard_keepsFloorAndDragPerchedAboveAcBar() {
+    fun bottomBarSafeGuard_keepsFloorAndDragPerchedAboveAcBar_andAllowsCustomLowering() {
         val sim = Atto3CatSimulator(1280f, 720f, density = 1.5f, random = Random(5))
         sim.applySettings(CatSettings(avoidBottomBar = true, bottomSafeYNorm = 0.895f))
 
-        // Try dragging cat all the way down behind the AC bar
+        // Try dragging cat all the way down behind the AC bar when guarded at 89.5%
         sim.onCatDragStart()
         sim.onCatDragMove(600f, 715f, deltaX = 4f)
         sim.onCatDragEnd()
@@ -113,8 +113,23 @@ class Atto3CatSimulatorTest {
         val maxAllowedY = 720f * 0.895f + 1f
         assertTrue("Cat slipped behind bottom AC bar: catY=${sim.catY} vs max=$maxAllowedY", sim.catY <= maxAllowedY)
 
+        // Car owner lowers floor & home down to 98.5% right onto their AC bar lip
+        val loweredFloor = Atto3Presets.defaultLandscapeLedges().map {
+            if (it.id == "floor") it.copy(yNorm = 0.985f) else it
+        }
+        sim.applySettings(
+            CatSettings(
+                avoidBottomBar = true,
+                bottomSafeYNorm = 0.985f,
+                homeYNorm = 0.985f,
+                landscapeLedges = loweredFloor
+            )
+        )
+        assertTrue("Expected floor/cat to lower near 98.5%: catY=${sim.catY}", sim.catY >= 720f * 0.975f)
+        assertTrue("Expected Home to lower near 98.5%: homeY=${sim.homeY}", sim.homeY >= 720f * 0.975f)
+
         sim.rescueCat()
-        assertTrue(sim.catY <= maxAllowedY)
+        assertTrue(sim.catY <= 720f * 0.985f + 1f)
     }
 
     @Test

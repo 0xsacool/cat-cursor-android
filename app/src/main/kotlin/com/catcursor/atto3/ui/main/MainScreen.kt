@@ -239,8 +239,8 @@ fun MainScreen() {
                             onResetLedges = {
                                 updateSettings(
                                     settings.copy(
-                                        bottomSafeYNorm = 0.895f,
-                                        homeYNorm = 0.892f,
+                                        bottomSafeYNorm = 0.960f,
+                                        homeYNorm = 0.960f,
                                         landscapeLedges = Atto3Presets.defaultLandscapeLedges(),
                                         portraitLedges = Atto3Presets.defaultPortraitLedges()
                                     )
@@ -288,8 +288,8 @@ fun MainScreen() {
                         onResetLedges = {
                             updateSettings(
                                 settings.copy(
-                                    bottomSafeYNorm = 0.895f,
-                                    homeYNorm = 0.892f,
+                                    bottomSafeYNorm = 0.960f,
+                                    homeYNorm = 0.960f,
                                     landscapeLedges = Atto3Presets.defaultLandscapeLedges(),
                                     portraitLedges = Atto3Presets.defaultPortraitLedges()
                                 )
@@ -805,12 +805,38 @@ private fun BehaviorAndSafetyCard(
             Column {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("ระดับความสูงขอบเหนือแถบแอร์", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    Text("${(settings.bottomSafeYNorm * 100).toInt()}%", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        String.format("%.1f%%", settings.bottomSafeYNorm * 100f),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
                 Slider(
                     value = settings.bottomSafeYNorm,
-                    onValueChange = { onUpdate(settings.copy(bottomSafeYNorm = it)) },
-                    valueRange = 0.78f..0.94f
+                    onValueChange = { nextY ->
+                        val prevY = settings.bottomSafeYNorm
+                        val moveHomeToo = kotlin.math.abs(settings.homeYNorm - prevY) < 0.045f || settings.homeYNorm > nextY
+                        val nextLand = settings.landscapeLedges.map { l ->
+                            if (l.id == "floor") l.copy(yNorm = nextY).clamped() else l
+                        }
+                        val nextPort = settings.portraitLedges.map { l ->
+                            if (l.id == "floor") l.copy(yNorm = nextY).clamped() else l
+                        }
+                        onUpdate(
+                            settings.copy(
+                                bottomSafeYNorm = nextY,
+                                homeYNorm = if (moveHomeToo) nextY else settings.homeYNorm,
+                                landscapeLedges = nextLand,
+                                portraitLedges = nextPort
+                            )
+                        )
+                    },
+                    valueRange = 0.78f..0.995f
+                )
+                Text(
+                    "เลื่อนขวาเพื่อให้แมวและคอนโดลงชิดขอบบนแถบแอร์ของรถคุณ (ขยับตามทันทีบนจอ)",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }

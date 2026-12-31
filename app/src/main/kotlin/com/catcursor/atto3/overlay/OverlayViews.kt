@@ -555,7 +555,7 @@ class LedgeCalibrationOverlayView(
                 val updated = when (activeHandle) {
                     HandleMode.DRAG_X1 -> orig.copy(x1Norm = (orig.x1Norm + dxNorm).coerceIn(0.01f, orig.x2Norm - 0.06f))
                     HandleMode.DRAG_X2 -> orig.copy(x2Norm = (orig.x2Norm + dxNorm).coerceIn(orig.x1Norm + 0.06f, 0.99f))
-                    HandleMode.MOVE_Y -> orig.copy(yNorm = (orig.yNorm + dyNorm).coerceIn(0.07f, 0.985f))
+                    HandleMode.MOVE_Y -> orig.copy(yNorm = (orig.yNorm + dyNorm).coerceIn(0.06f, 0.995f))
                     HandleMode.NONE -> orig
                 }
                 working[selectedIdx] = updated.clamped()

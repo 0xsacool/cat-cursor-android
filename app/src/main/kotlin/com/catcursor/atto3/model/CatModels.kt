@@ -85,7 +85,7 @@ data class Ledge(
         return copy(
             x1Norm = a,
             x2Norm = b,
-            yNorm = yNorm.coerceIn(0.07f, 0.985f)
+            yNorm = yNorm.coerceIn(0.06f, 0.995f)
         )
     }
 
@@ -102,7 +102,7 @@ object Atto3Presets {
         Ledge("ytmusic-top", "ขอบบน YT Music", 0.030f, 0.335f, 0.475f, LedgeScope.HOME_ONLY),
         Ledge("maps-bottom", "เกาะขอบล่าง Maps / เหนือ Dock", 0.355f, 0.970f, 0.798f, LedgeScope.HOME_ONLY),
         Ledge("screen-top", "ขอบบนจอ (เต็มจอ·ย่อตัว)", 0.040f, 0.960f, 0.112f, LedgeScope.DRIVE_ONLY),
-        Ledge("floor", "เกาะขอบเหนือแถบแอร์", 0.030f, 0.970f, 0.895f, LedgeScope.ALWAYS)
+        Ledge("floor", "เกาะขอบเหนือแถบแอร์", 0.030f, 0.970f, 0.960f, LedgeScope.ALWAYS)
     )
 
     fun defaultPortraitLedges(): List<Ledge> = listOf(
@@ -110,7 +110,7 @@ object Atto3Presets {
         Ledge("p-mid-card", "ขอบกลางจอ (วิดเจ็ต)", 0.040f, 0.960f, 0.480f, LedgeScope.HOME_ONLY),
         Ledge("p-dock-top", "เกาะขอบเหนือ Dock", 0.040f, 0.960f, 0.805f, LedgeScope.HOME_ONLY),
         Ledge("p-screen-top", "ขอบบนจอ (เต็มจอ·ย่อตัว)", 0.040f, 0.960f, 0.110f, LedgeScope.DRIVE_ONLY),
-        Ledge("floor", "เกาะขอบเหนือแถบแอร์", 0.030f, 0.970f, 0.895f, LedgeScope.ALWAYS)
+        Ledge("floor", "เกาะขอบเหนือแถบแอร์", 0.030f, 0.970f, 0.960f, LedgeScope.ALWAYS)
     )
 
     fun mergeWithDefaults(saved: List<Ledge>, defaults: List<Ledge>): List<Ledge> {
@@ -133,11 +133,11 @@ data class CatSettings(
     val allowWallClimb: Boolean = true,
     val autoDuckTopEdge: Boolean = true,
     val avoidBottomBar: Boolean = true,
-    val bottomSafeYNorm: Float = 0.895f,
+    val bottomSafeYNorm: Float = 0.960f,
     val homeEnabled: Boolean = true,
     val homeStyle: CatHomeStyle = CatHomeStyle.CONDO,
     val homeXNorm: Float = 0.349f,
-    val homeYNorm: Float = 0.892f,
+    val homeYNorm: Float = 0.960f,
     val parkedInHome: Boolean = false,
     val tapThrough: Boolean = false,
     val soundEnabled: Boolean = false,

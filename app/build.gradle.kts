@@ -10,8 +10,8 @@ android {
     applicationId = "com.catcursor.atto3"
     minSdk = 26
     targetSdk = 33
-    versionCode = 3
-    versionName = "1.0.2"
+    versionCode = 4
+    versionName = "1.0.3"
     ndk {
       abiFilters += listOf("arm64-v8a", "armeabi-v7a")
     }
